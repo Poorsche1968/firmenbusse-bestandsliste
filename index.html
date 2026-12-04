@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bestandsliste Firmenbusse</title>
+<style>
+:root {
+  color-scheme: light;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #172e2a;
+  background: #edf2ef;
+  --line: #d3ded7;
+  --muted: #465e55;
+  --accent: #205a4b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #173c34; color: #fff; padding: 2rem 1rem 1.65rem; }
+.wrap { width: min(950px, calc(100% - 2rem)); margin-inline: auto; }
+header .wrap { width: min(950px, 100%); }
+h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.55rem); line-height: 1.1; letter-spacing: -.035em; }
+header p { margin: .55rem 0 0; color: #dcebe3; }
+main { padding-block: 1.2rem 2rem; }
+.toolbar, nav { display: flex; flex-wrap: wrap; gap: .45rem; }
+.toolbar { justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+button, input { font: inherit; }
+button {
+  background: #fff; color: var(--accent); border: 1px solid var(--line); border-radius: .6rem;
+  padding: .5rem .85rem; min-height: 44px; cursor: pointer; font-weight: 650;
+}
+button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+:focus-visible { outline: 2px solid #3176a2; outline-offset: 3px; }
+.panel, .group { background: #fff; border: 1px solid var(--line); border-radius: .85rem; }
+.panel { padding: .95rem 1rem; }
+.panel h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.fields label { display: grid; align-content: start; gap: .3rem; font-size: .9rem; font-weight: 600; }
+input {
+  min-width: 0; width: 100%; min-height: 44px; border: 1px solid #aebfb5; border-radius: .45rem;
+  background: #fff; color: #172e2a; padding: .35rem .55rem; font-size: 1rem;
+}
+#status { color: var(--muted); font-size: .875rem; margin: .7rem 0 1rem; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.column { display: grid; gap: 1rem; min-width: 0; }
+.group { padding: .85rem 1rem .5rem; }
+.group h3 { margin: 0 0 .5rem; font-size: 1.05rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .3rem 0; text-align: left; }
+thead { color: var(--muted); font-size: .8rem; }
+tbody tr { border-top: 1px solid #e4ebe6; }
+th[scope="row"] { font-weight: 450; padding-right: .4rem; overflow-wrap: anywhere; }
+td:last-child, th:last-child { width: 5.2rem; text-align: center; }
+th[scope="row"]:first-child { width: auto; text-align: left; }
+.count { text-align: center; }
+.soll { font-size: .79rem; color: var(--muted); white-space: nowrap; }
+select {
+  font: inherit; color: var(--accent); background: #fff; min-height: 44px;
+  max-width: min(100%, 22rem); padding: .5rem; border: 1px solid var(--line); border-radius: .6rem;
+}
+.bus-controls, .print-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.materials { margin-top: 1rem; }
+.material-form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.material-form label { display: grid; flex: 1 1 13rem; gap: .2rem; }
+#extras { margin-top: .6rem; }
+#print-view { display: none; }
+@media screen and (max-width: 660px) {
+  .columns, .fields { grid-template-columns: 1fr; }
+}
+@page { size: A4 portrait; margin: 12mm; }
+@media print {
+  :root, body { background: white; color: black; font-size: 10pt; line-height: 1.3; }
+  body > header, body > main { display: none; }
+  #print-view { display: block; }
+  .print-bus + .print-bus { break-before: page; }
+  .print-bus h1 { font-size: 17pt; margin: 0 0 3mm; }
+  .print-bus h2 { font-size: 12pt; margin: 0 0 1mm; }
+  .print-bus h3 { font-size: 10pt; margin: 0 0 1mm; break-after: avoid; }
+  .print-meta { display: flex; flex-wrap: wrap; gap: 2mm 7mm; margin: 0 0 3mm; }
+  .print-meta div { max-width: 100%; overflow-wrap: anywhere; }
+  .print-meta dt { font-weight: 650; }
+  .print-meta dd { margin: 0; }
+  .print-base { columns: 2; column-gap: 5mm; }
+  .print-base section { margin-bottom: 2mm; break-inside: avoid; }
+  .print-base section:nth-child(4) { break-before: column; }
+  .print-extra { margin-top: 3mm; }
+  .print-bus th, .print-bus td { padding: .6mm 0; }
+  .print-bus tr { break-inside: avoid; }
+  .print-bus thead { display: table-header-group; }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Bestandsliste Firmenbusse</h1>
+  <p>Wähle einen Bus und trage die gezählten Stückzahlen ein.</p>
+</div></header>
+<main class="wrap">
+  <div class="toolbar">
+    <div class="bus-controls">
+      <select id="bus-picker" aria-label="Firmenbus auswählen"></select>
+      <button type="button" id="add-bus">Bus hinzufügen</button>
+    </div>
+    <div class="print-controls">
+      <button type="button" id="print">Bus drucken / PDF</button>
+      <button type="button" id="print-all">Alle Busse drucken / PDF</button>
+    </div>
+  </div>
+  <section class="panel" aria-labelledby="bus-title">
+    <h2 id="bus-title">Bus 1</h2>
+    <div class="fields">
+      <label>Kennzeichen oder Fahrzeugname<input id="vehicle" type="text"></label>
+      <label>Geprüft durch<input id="checker" type="text"></label>
+      <label>Prüfdatum<input id="date" type="date"></label>
+    </div>
+  </section>
+  <p id="status" role="status">Leeres Feld bedeutet offen, 0 bedeutet kein Bestand. Einträge werden in diesem Browser gespeichert.</p>
+  <div class="columns" id="inventory"></div>
+  <section class="group materials" aria-labelledby="materials-title">
+    <h3 id="materials-title">Zusätzliche Materialien</h3>
+    <form id="material-form" class="material-form">
+      <label>Material für diesen Bus
+        <input id="material" type="text" required maxlength="100" placeholder="z. B. Ersatzakku">
+      </label>
+      <button type="submit">Material hinzufügen</button>
+    </form>
+    <div id="extras"></div>
+  </section>
+  <noscript>Aktiviere JavaScript im Browser, um die Bestandsliste auszufüllen.</noscript>
+</main>
+<div id="print-view"></div>
+<script>
+const groups = [
+  ["Geräte", ["Spaten", "Brechstange", "Vorschlaghammer", "Schaufel", "Stampfer", "Einsteckhilfe", "Schachthaken", "Werkzeugkoffer", "Machete", "Axt", "Bügelsäge", "Astschere"]],
+  ["Maschinen", ["Schlagbohrer", "Akkuschrauber", "Winkelschleifer"]],
+  ["Vermessungsgeräte", ["Laufstab mit Adapter", ["Prismenstäbe", 4], "360-Grad-Prisma", ["Rundprismen", 4], ["Stangenstative", 4], "Tachymeter-Stativ"]],
+  ["Vermessungsutensilien", ["Feldbuchrahmen A4", "Feldbuchrahmen A3", "Lattenrichter", "Winkelprisma", "Lot", "Wasserwaage", "Miniprisma mit Besteck", "Adapterbolzen", "Messband 5 Meter", "Messband 25 Meter"]],
+  ["Werkzeuge", ["Fäustel", "Latthammer", "Kombizange", "Teppichmesser"]],
+  ["Vermarkungsmaterial", ["Markierfarbe", "Kreide", "Rohre mit Kappen", "Bolzen", "Kunststoffmarken", "Plastikröllchen", "Nägel"]]
+];
+
+const storageKey = "firmenbusse-bestandsliste-v1";
+const storageNote = document.querySelector("#status");
+const metaFields = ["vehicle", "checker", "date"];
+const busPicker = document.querySelector("#bus-picker");
+const inventory = document.querySelector("#inventory");
+const extras = document.querySelector("#extras");
+const materialInput = document.querySelector("#material");
+const printView = document.querySelector("#print-view");
+const buses = [{}, {}, {}];
+let current = 0;
+
+function showStorageError() {
+  storageNote.textContent = "Dieser Browser kann die Einträge hier nicht dauerhaft speichern. Speichere den Bestand vor dem Schließen über die Druckfunktion als PDF.";
+}
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(buses));
+  } catch {
+    showStorageError();
+  }
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (Array.isArray(saved)) {
+    saved.forEach((bus, index) => {
+      buses[index] = bus && typeof bus === "object" ? bus : {};
+    });
+  }
+  save();
+} catch {
+  showStorageError();
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function extraItems(bus) {
+  return Array.isArray(bus.materials) ? bus.materials : [];
+}
+
+function busLabel(index) {
+  const vehicle = buses[index].vehicle?.trim();
+  return vehicle ? "Bus " + (index + 1) + " · " + vehicle : "Bus " + (index + 1);
+}
+
+function tableMarkup(items, prefix, headingId, printBus) {
+  const rows = items.map((item, index) => {
+    const [label, target] = Array.isArray(item) ? item : [item];
+    const id = prefix + "-" + index;
+    const hint = target === undefined ? "" : ' <span class="soll">(Soll: ' + target + ')</span>';
+    const name = escapeHtml(label) + hint;
+    if (printBus) {
+      return '<tr><th scope="row">' + name + '</th><td>' +
+        (escapeHtml(printBus[id]) || "____") + '</td></tr>';
+    }
+    return '<tr><th scope="row"><label for="' + id + '">' + name +
+      '</label></th><td><input class="count" id="' + id +
+      '" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></td></tr>';
+  }).join("");
+  return '<table aria-labelledby="' + headingId + '"><thead><tr><th scope="col">Gegenstand</th>' +
+    '<th scope="col">Stück</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function groupMarkup([name, items], groupIndex, printBus, printIndex) {
+  const headingId = printBus ? "print-group-" + printIndex + "-" + groupIndex : "group-" + groupIndex;
+  return '<section class="' + (printBus ? '' : 'group') + '"><h3 id="' + headingId + '">' + name +
+    '</h3>' + tableMarkup(items, "count-" + groupIndex, headingId, printBus) + '</section>';
+}
+
+const sections = groups.map((group, index) => groupMarkup(group, index));
+inventory.innerHTML = '<div class="column">' + sections.slice(0, 3).join("") + '</div>' +
+  '<div class="column">' + sections.slice(3).join("") + '</div>';
+
+function updateBusLabel() {
+  const label = busLabel(current);
+  busPicker.options[current].text = label;
+  document.querySelector("#bus-title").textContent = label;
+}
+
+function renderBusPicker() {
+  busPicker.replaceChildren(...buses.map((_, index) => new Option(busLabel(index), index)));
+  busPicker.value = current;
+}
+
+function fillQuantities(container) {
+  container.querySelectorAll(".count").forEach(input => {
+    input.value = buses[current][input.id] ?? "";
+  });
+}
+
+function renderExtras() {
+  const materials = extraItems(buses[current]);
+  extras.innerHTML = materials.length ? tableMarkup(materials, "extra", "materials-title") : "";
+  fillQuantities(extras);
+}
+
+function selectBus(index) {
+  current = index;
+  busPicker.value = index;
+  updateBusLabel();
+  metaFields.forEach(id => {
+    document.getElementById(id).value = buses[index][id] ?? "";
+  });
+  materialInput.value = "";
+  fillQuantities(inventory);
+  renderExtras();
+}
+
+document.querySelector("main").addEventListener("input", event => {
+  const input = event.target;
+  const isCount = input.classList.contains("count");
+  if (!isCount && !metaFields.includes(input.id)) return;
+  if (isCount && !input.validity.valid) {
+    input.value = buses[current][input.id] ?? "";
+    return;
+  }
+  buses[current][input.id] = input.value;
+  if (input.id === "vehicle") updateBusLabel();
+  save();
+});
+
+busPicker.addEventListener("change", () => selectBus(Number(busPicker.value)));
+document.querySelector("#add-bus").addEventListener("click", () => {
+  buses.push({});
+  renderBusPicker();
+  selectBus(buses.length - 1);
+  save();
+  document.querySelector("#vehicle").focus();
+});
+document.querySelector("#material-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const name = materialInput.value.trim();
+  if (!name) {
+    materialInput.value = "";
+    materialInput.reportValidity();
+    return;
+  }
+  const bus = buses[current];
+  bus.materials = [...extraItems(bus), name];
+  renderExtras();
+  save();
+  materialInput.value = "";
+  extras.querySelectorAll(".count")[bus.materials.length - 1].focus();
+});
+
+function printBusMarkup(index) {
+  const bus = buses[index];
+  const date = bus.date ? bus.date.split("-").reverse().join(".") : "";
+  const headings = [["Kennzeichen oder Fahrzeugname", bus.vehicle], ["Geprüft durch", bus.checker], ["Prüfdatum", date]];
+  const meta = headings.map(([label, value]) => '<div><dt>' + label +
+    '</dt><dd>' + (escapeHtml(value) || '________________') + '</dd></div>').join("");
+  const tables = groups.map((group, groupIndex) => groupMarkup(group, groupIndex, bus, index)).join("");
+  const materials = extraItems(bus);
+  const titleId = "print-materials-" + index;
+  const additional = materials.length
+    ? '<section class="print-extra"><h3 id="' + titleId + '">Zusätzliche Materialien</h3>' +
+      tableMarkup(materials, "extra", titleId, bus) + '</section>'
+    : "";
+  return '<article class="print-bus"><h1>Bestandsliste Firmenbusse</h1><h2>Bus ' + (index + 1) +
+    '</h2><dl class="print-meta">' + meta + '</dl><div class="print-base">' + tables +
+    '</div>' + additional + '</article>';
+}
+
+function preparePrint(indexes) {
+  printView.innerHTML = indexes.map(printBusMarkup).join("");
+}
+
+document.querySelector("#print").addEventListener("click", () => {
+  preparePrint([current]);
+  window.print();
+});
+document.querySelector("#print-all").addEventListener("click", () => {
+  preparePrint(buses.map((_, index) => index));
+  window.print();
+});
+window.addEventListener("beforeprint", () => {
+  if (!printView.hasChildNodes()) preparePrint([current]);
+});
+window.addEventListener("afterprint", () => printView.replaceChildren());
+renderBusPicker();
+selectBus(0);
+</script>
+</body>
+</html>
