@@ -262,7 +262,7 @@ function tableMarkup(items, prefix, headingId, printBus) {
     if (printBus) {
       return rowStart + '<th scope="row">' + name + hint + '</th><td class="quantity">' +
         (escapeHtml(bus[id]) || "____") + '</td><td class="presence">' +
-        (missing ? "Fehlt" : "") + '</td></tr>';
+        (missing ? "Fehlt" : "Ja") + '</td></tr>';
     }
     return rowStart + '<th scope="row"><label class="item-name-label" for="' + id +
       '"><span class="item-name">' + name + '</span>' + hint + '</label>' +
@@ -602,7 +602,7 @@ function createInventoryPdf(indexes) {
           ctx.fillStyle = missing ? "#a02229" : "#182823";
           if (names[i]) text(names[i], margin + 7, y);
           if (counts[i]) text(counts[i], countX, y);
-          if (i === 0 && missing) text("Fehlt", presenceX, y, 14, 700);
+          if (i === 0) text(missing ? "Fehlt" : "Ja", presenceX, y, 14, missing ? 700 : 400);
           y += 16;
         }
         ctx.fillStyle = "#dbe4de";
