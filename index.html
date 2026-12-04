@@ -51,9 +51,15 @@ th, td { padding: .3rem 0; text-align: left; }
 thead { color: var(--muted); font-size: .8rem; }
 tbody tr { border-top: 1px solid #e4ebe6; }
 th[scope="row"] { font-weight: 450; padding-right: .4rem; overflow-wrap: anywhere; }
-td:last-child, th:last-child { width: 5.2rem; text-align: center; }
-th[scope="row"]:first-child { width: auto; text-align: left; }
+td.quantity, th.quantity { width: 4.25rem; text-align: center; }
+td.presence, th.presence { width: 5rem; text-align: center; }
 .count { text-align: center; }
+.presence-toggle {
+  display: grid; place-items: center; min-height: 44px; margin-inline: .2rem; cursor: pointer;
+}
+.presence-check {
+  width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent);
+}
 .name-editor { display: none; }
 .editing-names .name-editor { display: block; }
 .editing-names .item-name-label {
@@ -124,7 +130,7 @@ select {
       <label>Prüfdatum<input id="date" type="date"></label>
     </div>
   </section>
-  <p id="status" role="status">Leeres Feld bedeutet offen, 0 bedeutet kein Bestand. Einträge werden in diesem Browser gespeichert.</p>
+  <p id="status" role="status">Hake „Vorhanden“ an, wenn du den Bestand ohne Stückzahl erfassen möchtest. 0 bedeutet kein Bestand. Einträge werden in diesem Browser gespeichert.</p>
   <p id="pdf-status" role="status" hidden></p>
   <div class="inventory-toolbar">
     <button type="button" id="edit-names" aria-expanded="false" aria-controls="inventory extras">Bezeichnungen bearbeiten</button>
@@ -215,19 +221,24 @@ function tableMarkup(items, prefix, headingId, printBus) {
     const hint = target === undefined ? "" : ' <span class="soll">(Soll: ' + target + ')</span>';
     const name = escapeHtml(itemName(printBus ?? buses[current], id, label));
     if (printBus) {
-      return '<tr><th scope="row">' + name + hint + '</th><td>' +
-        (escapeHtml(printBus[id]) || "____") + '</td></tr>';
+      return '<tr><th scope="row">' + name + hint + '</th><td class="quantity">' +
+        (escapeHtml(printBus[id]) || "____") + '</td><td class="presence">' +
+        (printBus["present-" + id] === true ? "Ja" : "") + '</td></tr>';
     }
     return '<tr><th scope="row"><label class="item-name-label" for="' + id +
       '"><span class="item-name">' + name + '</span>' + hint + '</label>' +
       '<input class="name-editor" type="text" maxlength="100" autocomplete="off" ' +
       'aria-label="Bezeichnung für ' + escapeHtml(label) + '" data-item-id="' + id +
       '" data-original-name="' + escapeHtml(label) + '" value="' + name + '">' +
-      '</th><td><input class="count" id="' + id +
-      '" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></td></tr>';
+      '</th><td class="quantity"><input class="count" id="' + id +
+      '" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></td>' +
+      '<td class="presence"><label class="presence-toggle"><input class="presence-check" ' +
+      'type="checkbox" id="present-' + id + '" data-item-id="' + id +
+      '" aria-label="Vorhanden: ' + name + '"></label></td></tr>';
   }).join("");
   return '<table aria-labelledby="' + headingId + '"><thead><tr><th scope="col">Gegenstand</th>' +
-    '<th scope="col">Stück</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    '<th scope="col" class="quantity">Stück</th><th scope="col" class="presence">Vorhanden</th>' +
+    '</tr></thead><tbody>' + rows + '</tbody></table>';
 }
 
 function groupMarkup([name, items], groupIndex, printBus, printIndex) {
@@ -240,7 +251,7 @@ function renderInventory() {
   const sections = groups.map((group, index) => groupMarkup(group, index));
   inventory.innerHTML = '<div class="column">' + sections.slice(0, 3).join("") + '</div>' +
     '<div class="column">' + sections.slice(3).join("") + '</div>';
-  fillQuantities(inventory);
+  fillItemValues(inventory);
 }
 
 function updateBusLabel() {
@@ -254,16 +265,20 @@ function renderBusPicker() {
   busPicker.value = current;
 }
 
-function fillQuantities(container) {
+function fillItemValues(container) {
+  const bus = buses[current];
   container.querySelectorAll(".count").forEach(input => {
-    input.value = buses[current][input.id] ?? "";
+    input.value = bus[input.id] ?? "";
+  });
+  container.querySelectorAll(".presence-check").forEach(input => {
+    input.checked = bus[input.id] === true;
   });
 }
 
 function renderExtras() {
   const materials = extraItems(buses[current]);
   extras.innerHTML = materials.length ? tableMarkup(materials, "extra", "materials-title") : "";
-  fillQuantities(extras);
+  fillItemValues(extras);
 }
 
 function selectBus(index) {
@@ -280,24 +295,44 @@ function selectBus(index) {
 
 main.addEventListener("input", event => {
   const input = event.target;
+  const bus = buses[current];
+  if (input.classList.contains("presence-check")) {
+    if (input.checked) {
+      bus[input.id] = true;
+      const count = document.getElementById(input.dataset.itemId);
+      if (/^0+$/.test(count.value)) {
+        count.value = "";
+        bus[count.id] = "";
+      }
+    } else {
+      delete bus[input.id];
+    }
+    save();
+    return;
+  }
   if (input.classList.contains("name-editor")) {
     const {itemId, originalName} = input.dataset;
     const name = input.value.trim() || originalName;
-    const bus = buses[current];
     bus.itemNames ??= {};
     if (name === originalName) delete bus.itemNames[itemId];
     else bus.itemNames[itemId] = name;
     input.parentElement.querySelector(".item-name").textContent = name;
+    document.getElementById("present-" + itemId).setAttribute("aria-label", "Vorhanden: " + name);
     save();
     return;
   }
   const isCount = input.classList.contains("count");
   if (!isCount && !metaFields.includes(input.id)) return;
   if (isCount && !input.validity.valid) {
-    input.value = buses[current][input.id] ?? "";
+    input.value = bus[input.id] ?? "";
     return;
   }
-  buses[current][input.id] = input.value;
+  bus[input.id] = input.value;
+  if (isCount && /^0+$/.test(input.value)) {
+    const presenceId = "present-" + input.id;
+    document.getElementById(presenceId).checked = false;
+    delete bus[presenceId];
+  }
   if (input.id === "vehicle") updateBusLabel();
   save();
 });
@@ -423,7 +458,8 @@ function createInventoryPdf(indexes) {
   const height = 1123;
   const margin = 47;
   const bottom = height - margin;
-  const countX = width - margin - 105;
+  const presenceX = width - margin - 82;
+  const countX = presenceX - 100;
   const pages = [];
   const canvas = document.createElement("canvas");
   canvas.width = width * 2;
@@ -490,6 +526,7 @@ function createInventoryPdf(indexes) {
       ctx.fillStyle = "#182823";
       text(label, margin + 7, y + 3, 14, 700);
       text("Stück", countX, y + 3, 14, 700);
+      text("Vorhanden", presenceX, y + 3, 14, 700);
       y += 24;
     }
 
@@ -517,11 +554,13 @@ function createInventoryPdf(indexes) {
         const quantity = bus[id] ?? "";
         const label = itemName(bus, id, originalName);
         const names = wrap(label + (target === undefined ? "" : " (Soll: " + target + ")"), countX - margin - 20);
-        const counts = wrap(quantity || "____", width - margin - countX - 6);
+        const counts = wrap(quantity || "____", presenceX - countX - 6);
+        const present = bus["present-" + id] === true;
         for (let i = 0; i < Math.max(names.length, counts.length); i++) {
           if (ensureRoom(16)) heading(name);
           if (names[i]) text(names[i], margin + 7, y);
           if (counts[i]) text(counts[i], countX, y);
+          if (i === 0 && present) text("Ja", presenceX, y);
           y += 16;
         }
         ctx.fillStyle = "#dbe4de";
