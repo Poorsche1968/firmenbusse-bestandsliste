@@ -54,6 +54,13 @@ th[scope="row"] { font-weight: 450; padding-right: .4rem; overflow-wrap: anywher
 td:last-child, th:last-child { width: 5.2rem; text-align: center; }
 th[scope="row"]:first-child { width: auto; text-align: left; }
 .count { text-align: center; }
+.name-editor { display: none; }
+.editing-names .name-editor { display: block; }
+.editing-names .item-name-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.inventory-toolbar { margin-bottom: .65rem; }
 .soll { font-size: .79rem; color: var(--muted); white-space: nowrap; }
 select {
   font: inherit; color: var(--accent); background: #fff; min-height: 44px;
@@ -119,6 +126,9 @@ select {
   </section>
   <p id="status" role="status">Leeres Feld bedeutet offen, 0 bedeutet kein Bestand. Einträge werden in diesem Browser gespeichert.</p>
   <p id="pdf-status" role="status" hidden></p>
+  <div class="inventory-toolbar">
+    <button type="button" id="edit-names" aria-expanded="false" aria-controls="inventory extras">Bezeichnungen bearbeiten</button>
+  </div>
   <div class="columns" id="inventory"></div>
   <section class="group materials" aria-labelledby="materials-title">
     <h3 id="materials-title">Zusätzliche Materialien</h3>
@@ -151,6 +161,7 @@ const inventory = document.querySelector("#inventory");
 const extras = document.querySelector("#extras");
 const materialInput = document.querySelector("#material");
 const printView = document.querySelector("#print-view");
+const main = document.querySelector("main");
 const buses = [{}, {}, {}];
 let current = 0;
 
@@ -193,18 +204,26 @@ function busLabel(index) {
   return vehicle ? "Bus " + (index + 1) + " · " + vehicle : "Bus " + (index + 1);
 }
 
+function itemName(bus, id, originalName) {
+  return bus.itemNames?.[id] || originalName;
+}
+
 function tableMarkup(items, prefix, headingId, printBus) {
   const rows = items.map((item, index) => {
     const [label, target] = Array.isArray(item) ? item : [item];
     const id = prefix + "-" + index;
     const hint = target === undefined ? "" : ' <span class="soll">(Soll: ' + target + ')</span>';
-    const name = escapeHtml(label) + hint;
+    const name = escapeHtml(itemName(printBus ?? buses[current], id, label));
     if (printBus) {
-      return '<tr><th scope="row">' + name + '</th><td>' +
+      return '<tr><th scope="row">' + name + hint + '</th><td>' +
         (escapeHtml(printBus[id]) || "____") + '</td></tr>';
     }
-    return '<tr><th scope="row"><label for="' + id + '">' + name +
-      '</label></th><td><input class="count" id="' + id +
+    return '<tr><th scope="row"><label class="item-name-label" for="' + id +
+      '"><span class="item-name">' + name + '</span>' + hint + '</label>' +
+      '<input class="name-editor" type="text" maxlength="100" autocomplete="off" ' +
+      'aria-label="Bezeichnung für ' + escapeHtml(label) + '" data-item-id="' + id +
+      '" data-original-name="' + escapeHtml(label) + '" value="' + name + '">' +
+      '</th><td><input class="count" id="' + id +
       '" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></td></tr>';
   }).join("");
   return '<table aria-labelledby="' + headingId + '"><thead><tr><th scope="col">Gegenstand</th>' +
@@ -217,9 +236,12 @@ function groupMarkup([name, items], groupIndex, printBus, printIndex) {
     '</h3>' + tableMarkup(items, "count-" + groupIndex, headingId, printBus) + '</section>';
 }
 
-const sections = groups.map((group, index) => groupMarkup(group, index));
-inventory.innerHTML = '<div class="column">' + sections.slice(0, 3).join("") + '</div>' +
-  '<div class="column">' + sections.slice(3).join("") + '</div>';
+function renderInventory() {
+  const sections = groups.map((group, index) => groupMarkup(group, index));
+  inventory.innerHTML = '<div class="column">' + sections.slice(0, 3).join("") + '</div>' +
+    '<div class="column">' + sections.slice(3).join("") + '</div>';
+  fillQuantities(inventory);
+}
 
 function updateBusLabel() {
   const label = busLabel(current);
@@ -252,12 +274,23 @@ function selectBus(index) {
     document.getElementById(id).value = buses[index][id] ?? "";
   });
   materialInput.value = "";
-  fillQuantities(inventory);
+  renderInventory();
   renderExtras();
 }
 
-document.querySelector("main").addEventListener("input", event => {
+main.addEventListener("input", event => {
   const input = event.target;
+  if (input.classList.contains("name-editor")) {
+    const {itemId, originalName} = input.dataset;
+    const name = input.value.trim() || originalName;
+    const bus = buses[current];
+    bus.itemNames ??= {};
+    if (name === originalName) delete bus.itemNames[itemId];
+    else bus.itemNames[itemId] = name;
+    input.parentElement.querySelector(".item-name").textContent = name;
+    save();
+    return;
+  }
   const isCount = input.classList.contains("count");
   if (!isCount && !metaFields.includes(input.id)) return;
   if (isCount && !input.validity.valid) {
@@ -267,6 +300,19 @@ document.querySelector("main").addEventListener("input", event => {
   buses[current][input.id] = input.value;
   if (input.id === "vehicle") updateBusLabel();
   save();
+});
+
+main.addEventListener("focusout", event => {
+  const input = event.target;
+  if (input.classList.contains("name-editor")) {
+    input.value = itemName(buses[current], input.dataset.itemId, input.dataset.originalName);
+  }
+});
+
+document.querySelector("#edit-names").addEventListener("click", event => {
+  const editing = main.classList.toggle("editing-names");
+  event.currentTarget.setAttribute("aria-expanded", String(editing));
+  event.currentTarget.textContent = editing ? "Bearbeiten beenden" : "Bezeichnungen bearbeiten";
 });
 
 busPicker.addEventListener("change", () => selectBus(Number(busPicker.value)));
@@ -466,9 +512,11 @@ function createInventoryPdf(indexes) {
       heading(name);
       const prefix = categoryIndex === groups.length ? "extra" : "count-" + categoryIndex;
       materials.forEach((material, itemIndex) => {
-        const [itemName, target] = Array.isArray(material) ? material : [material];
-        const quantity = bus[prefix + "-" + itemIndex] ?? "";
-        const names = wrap(itemName + (target === undefined ? "" : " (Soll: " + target + ")"), countX - margin - 20);
+        const [originalName, target] = Array.isArray(material) ? material : [material];
+        const id = prefix + "-" + itemIndex;
+        const quantity = bus[id] ?? "";
+        const label = itemName(bus, id, originalName);
+        const names = wrap(label + (target === undefined ? "" : " (Soll: " + target + ")"), countX - margin - 20);
         const counts = wrap(quantity || "____", width - margin - countX - 6);
         for (let i = 0; i < Math.max(names.length, counts.length); i++) {
           if (ensureRoom(16)) heading(name);
