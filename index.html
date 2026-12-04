@@ -94,7 +94,6 @@ select {
   body > header, body > main { display: none; }
   #print-view { display: block; }
   .print-bus + .print-bus { break-before: page; }
-  .print-bus h1 { font-size: 17pt; margin: 0 0 3mm; }
   .print-bus h2 { font-size: 12pt; margin: 0 0 1mm; }
   .print-bus h3 { font-size: 10pt; margin: 0 0 1mm; break-after: avoid; }
   .print-meta { display: flex; flex-wrap: wrap; gap: 2mm 7mm; margin: 0 0 3mm; }
@@ -430,7 +429,7 @@ function printBusMarkup(index) {
     ? '<section class="print-extra"><h3 id="' + titleId + '">Zusätzliche Materialien</h3>' +
       tableMarkup(materials, "extra", titleId, bus) + '</section>'
     : "";
-  return '<article class="print-bus"><h1>Bestandsliste Firmenbusse</h1><h2>Bus ' + (index + 1) +
+  return '<article class="print-bus"><h2>Bus ' + (index + 1) +
     '</h2><dl class="print-meta">' + meta + '</dl><div class="print-base">' + tables +
     '</div>' + additional + '</article>';
 }
@@ -553,9 +552,8 @@ function createInventoryPdf(indexes) {
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = "#182823";
-      text("Bestandsliste Firmenbusse", margin, margin, 27, 700);
-      text("Bus " + (index + 1) + (continuation ? " · Fortsetzung" : ""), margin, margin + 34, 17, 700);
-      y = margin + 60;
+      text("Bus " + (index + 1) + (continuation ? " · Fortsetzung" : ""), margin, margin, 17, 700);
+      y = margin + 26;
     }
     function ensureRoom(amount) {
       if (y + amount <= bottom) return false;
